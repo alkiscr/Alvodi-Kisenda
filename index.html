@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Suivi Ngaï-Ngaï</title>
+<meta name="description" content="Suivi de production de ngaï-ngaï : saisissez les recettes et dépenses, les calculs sont automatiques.">
+<style>
+:root{--bg:#f4f7f4;--card:#fff;--tx:#1b2b1b;--mu:#667;--ac:#2e7d32;--ac2:#e8f5e9;--in:#fff59d;--bd:#d5ddd5;--neg:#c62828;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121712;--card:#1c241c;--tx:#e8f0e8;--mu:#9aa89a;--ac:#66bb6a;--ac2:#243324;--in:#4a4720;--bd:#324032;--neg:#ef9a9a}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Arial,Helvetica,sans-serif}
+body{padding:12px;max-width:760px;margin:0 auto}
+h1{font-size:20px;color:var(--ac);margin:6px 0 2px}
+.sub{font-size:13px;color:var(--mu);margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.k{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.k small{color:var(--mu);font-size:12px;display:block}
+.k b{font-size:17px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--ac)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0;font-size:14px}
+label{font-size:13px;color:var(--mu);display:block;margin-bottom:3px}
+input{width:100%;font-size:16px;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--in);color:var(--tx);font-family:inherit}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--ac2);color:var(--ac)}
+.tag.r{background:var(--ac);color:var(--card)}
+.m{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.m b{font-size:15px}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:13px;margin-top:8px;color:var(--mu)}
+.res span b{color:var(--tx)}
+.neg{color:var(--neg)!important}
+.tot{background:var(--ac2)}
+button{font-family:inherit;font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+.hint{font-size:12px;color:var(--mu);margin-top:6px}
+</style>
+</head>
+<body>
+<h1>🌿 Suivi de production – Ngaï-Ngaï</h1>
+<div class="sub">Tapez vos montants dans les cases jaunes : tout se calcule automatiquement, de novembre 2026 à octobre 2027.</div>
+
+<div class="kpis">
+  <div class="k"><small>Recettes totales (12 mois)</small><b id="kRec">0</b></div>
+  <div class="k"><small>Recettes réelles saisies</small><b id="kReel">0</b></div>
+  <div class="k"><small>Dépenses totales</small><b id="kDep">0</b></div>
+  <div class="k"><small>Bénéfice total</small><b id="kBen">0</b></div>
+</div>
+
+<div class="card">
+  <h2>Paramètres</h2>
+  <div class="g2">
+    <div><label>Bandes 1er groupe (récolte nov.)</label><input id="gA" inputmode="numeric"></div>
+    <div><label>Bandes 2e groupe (récolte déc.)</label><input id="gB" inputmode="numeric"></div>
+    <div><label>Cycle (mois entre 2 récoltes)</label><input id="cyc" inputmode="numeric"></div>
+    <div><label>Devise</label><input id="dev"></div>
+  </div>
+  <div class="row"><span>Prix moyen par bande (auto)</span><b id="prix">0</b></div>
+  <div class="hint">Le prix par bande = recette de novembre ÷ bandes du 1er groupe. Il sert à estimer les mois où vous n’avez pas encore saisi la recette réelle.</div>
+</div>
+
+<div id="months"></div>
+
+<div class="card tot">
+  <h2>Total sur 12 mois</h2>
+  <div class="row"><span>Bandes récoltées</span><b id="tBandes">0</b></div>
+  <div class="row"><span>Recettes</span><b id="tRec">0</b></div>
+  <div class="row"><span>Dépenses</span><b id="tDep">0</b></div>
+  <div class="row"><span>Bénéfice</span><b id="tBen">0</b></div>
+</div>
+<div style="text-align:center;margin:10px 0 20px"><button id="reset">Réinitialiser</button>
+<div class="hint">Vos saisies sont enregistrées sur cet appareil.</div></div>
+
+<script>
+var MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+var KEY="ngai-ngai-v1";
+var DEF={gA:11,gB:9,cyc:2,dev:"FC",reel:{0:230000},dep:{}};
+var S;
+try{S=JSON.parse(localStorage.getItem(KEY))||null}catch(e){S=null}
+if(!S)S=JSON.parse(JSON.stringify(DEF));
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function num(v){var n=parseInt(String(v).replace(/[^0-9]/g,""),10);return isNaN(n)?0:n}
+function fmt(n){return Math.round(n).toLocaleString("fr-FR")+" "+S.dev}
+function has(o,i){return o[i]!==undefined&&o[i]!==null&&o[i]!==""}
+function mois(i){var m=(10+i)%12,y=2026+Math.floor((10+i)/12);return MOIS[m]+" "+y}
+
+var wrap=document.getElementById("months");
+for(var i=0;i<12;i++){
+  var d=document.createElement("div");d.className="card";
+  d.innerHTML='<div class="m"><b>'+mois(i)+'</b><span class="tag" id="t'+i+'"></span></div>'+
+  '<div class="g2"><div><label>Recette réelle (à saisir)</label><input id="r'+i+'" inputmode="numeric" placeholder="ex. 900 000"></div>'+
+  '<div><label>Dépenses du mois</label><input id="d'+i+'" inputmode="numeric" placeholder="0"></div></div>'+
+  '<div class="res"><span>Bandes : <b id="b'+i+'"></b></span><span>Estimée : <b id="e'+i+'"></b></span>'+
+  '<span>Recette retenue : <b id="h'+i+'"></b></span><span>Recette cumulée : <b id="c'+i+'"></b></span>'+
+  '<span>Bénéfice : <b id="p'+i+'"></b></span><span>Bénéfice cumulé : <b id="q'+i+'"></b></span></div>';
+  wrap.appendChild(d);
+}
+function g(id){return document.getElementById(id)}
+function setCls(el,v){el.className=v<0?"neg":""}
+
+function calc(){
+  var A=S.gA,B=S.gB,c=Math.max(1,S.cyc);
+  var prix=A>0?(has(S.reel,0)?S.reel[0]:0)/A:0;
+  g("prix").textContent=fmt(prix);
+  var cumR=0,cumB=0,tB=0,tR=0,tD=0,reel=0;
+  for(var i=0;i<12;i++){
+    var bands=(i%c===0?A:0)+(i>=1&&(i-1)%c===0?B:0);
+    var est=bands*prix;
+    var isR=has(S.reel,i);
+    var ret=isR?S.reel[i]:est;
+    var dep=has(S.dep,i)?S.dep[i]:0;
+    cumR+=ret;var ben=ret-dep;cumB+=ben;tB+=bands;tR+=ret;tD+=dep;if(isR)reel+=S.reel[i];
+    g("b"+i).textContent=bands;g("e"+i).textContent=fmt(est);g("h"+i).textContent=fmt(ret);
+    g("c"+i).textContent=fmt(cumR);g("p"+i).textContent=fmt(ben);g("q"+i).textContent=fmt(cumB);
+    setCls(g("p"+i),ben);setCls(g("q"+i),cumB);
+    var t=g("t"+i);t.textContent=isR?"Réel":"Prévision";t.className="tag"+(isR?" r":"");
+  }
+  g("kRec").textContent=fmt(tR);g("kReel").textContent=fmt(reel);g("kDep").textContent=fmt(tD);
+  g("kBen").textContent=fmt(tR-tD);setCls(g("kBen"),tR-tD);
+  g("tBandes").textContent=tB;g("tRec").textContent=fmt(tR);g("tDep").textContent=fmt(tD);
+  g("tBen").textContent=fmt(tR-tD);setCls(g("tBen"),tR-tD);
+}
+function fill(){
+  g("gA").value=S.gA;g("gB").value=S.gB;g("cyc").value=S.cyc;g("dev").value=S.dev;
+  for(var i=0;i<12;i++){
+    g("r"+i).value=has(S.reel,i)?num(S.reel[i]).toLocaleString("fr-FR"):"";
+    g("d"+i).value=has(S.dep,i)&&S.dep[i]?S.dep[i].toLocaleString("fr-FR"):"";
+  }
+}
+function bindMonth(i){
+  g("r"+i).addEventListener("input",function(){
+    var raw=this.value.replace(/[^0-9]/g,"");
+    if(raw==="")delete S.reel[i];else S.reel[i]=num(raw);
+    save();calc();
+  });
+  g("r"+i).addEventListener("blur",function(){this.value=has(S.reel,i)?S.reel[i].toLocaleString("fr-FR"):""});
+  g("d"+i).addEventListener("input",function(){
+    var raw=this.value.replace(/[^0-9]/g,"");
+    if(raw==="")delete S.dep[i];else S.dep[i]=num(raw);
+    save();calc();
+  });
+  g("d"+i).addEventListener("blur",function(){this.value=has(S.dep,i)?S.dep[i].toLocaleString("fr-FR"):""});
+}
+for(var i=0;i<12;i++)bindMonth(i);
+["gA","gB","cyc"].forEach(function(k){g(k).addEventListener("input",function(){S[k]=num(this.value);save();calc()})});
+g("dev").addEventListener("input",function(){S.dev=this.value||"FC";save();calc()});
+g("reset").addEventListener("click",function(){if(confirm("Tout remettre aux valeurs de départ ?")){S=JSON.parse(JSON.stringify(DEF));save();fill();calc()}});
+fill();calc();
+</script>
+</body>
+</html>
